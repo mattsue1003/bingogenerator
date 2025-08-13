@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多功能圖片賓果產生器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+        }
+        .a4-page {
+            width: 210mm;
+            height: 297mm;
+            margin: 1rem auto;
+            border: 1px #D1D5DB solid;
+            background: white;
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-content: center;
+            box-sizing: border-box;
+            /* Padding and gap are now fully controlled by JavaScript */
+        }
+        .bingo-card-container {
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            flex-grow: 0;
+            flex-shrink: 0;
+            /* flex-basis is now fully controlled by JavaScript */
+        }
+        .bingo-title {
+            text-align: center;
+            font-weight: bold;
+            color: #1f2937;
+            margin-bottom: 4mm;
+            font-size: 1rem; /* Default size, will be controlled by JS */
+            line-height: 1.2;
+        }
+        .bingo-grid {
+            border: 1px solid #ccc;
+            display: grid;
+            box-sizing: border-box;
+            width: 100%;
+            aspect-ratio: 1 / 1; /* This is key to keep the grid square */
+        }
+        .bingo-cell {
+            width: 100%;
+            height: 100%;
+            background-size: cover;
+            background-position: center;
+            border: 1px solid #eee;
+            box-sizing: border-box;
+        }
+        #image-cropper-canvas {
+            cursor: move;
+            max-width: 100%;
+            max-height: 400px;
+            border-radius: 0.5rem;
+        }
+        .custom-file-button {
+            background-color: #4f46e5;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            cursor: pointer;
+            font-weight: 500;
+            transition: background-color 0.2s;
+        }
+        .custom-file-button:hover {
+            background-color: #4338ca;
+        }
+        input[type="file"] {
+            display: none;
+        }
+        .loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .remove-btn {
+            background-color: #ef4444;
+            color: white;
+            border-radius: 9999px;
+            width: 1.5rem;
+            height: 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.2s;
+            position: absolute;
+            top: -0.5rem;
+            right: -0.5rem;
+            cursor: pointer;
+            border: 2px solid white;
+        }
+        .group:hover .remove-btn {
+            opacity: 1;
+        }
+        @media print {
+            body, .a4-page {
+                margin: 0;
+                box-shadow: none;
+                border: none;
+            }
+            .no-print {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-7xl">
+        <header class="text-center mb-8 no-print">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">多功能圖片賓果產生器</h1>
+            <p class="text-gray-600 mt-2">上傳圖片、自由裁切，製作專屬於你的賓果遊戲！</p>
+            <div class="text-center p-4 mt-4 text-sm text-gray-600 border-t border-gray-200">
+                <p>設計者：<a href="https://www.facebook.com/chungmenghsiu" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline">鍾孟修 職能治療師</a></p>
+                <p class="mt-1">新書推薦：<a href="https://www.books.com.tw/products/0011022363?sloc=main" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline">讓你健康不失智的體智能</a></p>
+            </div>
+        </header>
+
+        <!-- 設定區 -->
+        <div class="bg-white p-6 rounded-lg shadow-md mb-8 grid grid-cols-1 md:grid-cols-3 gap-6 no-print">
+            <!-- 步驟一 -->
+            <div class="md:col-span-1">
+                <h2 class="text-xl font-bold mb-4 border-b pb-2">1. 賓果設定</h2>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">賓果尺寸</label>
+                    <div id="grid-size-selector" class="flex space-x-4">
+                        <label class="flex items-center"><input type="radio" name="gridSize" value="3" class="mr-2" checked> 3x3</label>
+                        <label class="flex items-center"><input type="radio" name="gridSize" value="4" class="mr-2"> 4x4</label>
+                        <label class="flex items-center"><input type="radio" name="gridSize" value="5" class="mr-2"> 5x5</label>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <label for="card-count" class="block text-sm font-medium text-gray-700 mb-2">產生數量</label>
+                    <input type="number" id="card-count" value="4" min="1" class="w-full p-2 border border-gray-300 rounded-md">
+                </div>
+                <div class="mt-4">
+                    <label for="card-title" class="block text-sm font-medium text-gray-700 mb-2">賓果標題 (選填)</label>
+                    <input type="text" id="card-title" placeholder="例如：中秋節快樂" class="w-full p-2 border border-gray-300 rounded-md">
+                </div>
+            </div>
+            <!-- 步驟二 -->
+            <div class="md:col-span-2">
+                <h2 class="text-xl font-bold mb-4 border-b pb-2">2. 上傳與準備圖片</h2>
+                <div class="flex items-center space-x-4">
+                    <label for="image-upload" class="custom-file-button">點擊上傳圖片</label>
+                    <input type="file" id="image-upload" multiple accept="image/*">
+                    <p id="image-info" class="text-sm text-gray-600">需要 <span id="required-images" class="font-bold text-indigo-600">9</span> 張圖片。</p>
+                </div>
+                <div id="image-bank" class="mt-4 p-4 bg-gray-50 rounded-lg border border-dashed min-h-[120px] grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4"></div>
+            </div>
+        </div>
+        
+        <!-- 步驟三 -->
+        <div class="bg-white p-6 rounded-lg shadow-md mb-8 no-print">
+            <h2 class="text-xl font-bold mb-4">3. 已裁切好的圖片 (可拖曳排序)</h2>
+             <div id="prepared-images" class="p-4 bg-gray-50 rounded-lg border border-dashed min-h-[120px] grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4"></div>
+        </div>
+
+        <!-- 步驟四 PDF 版面調整 -->
+        <div class="bg-white p-6 rounded-lg shadow-md mb-8 no-print">
+            <h2 class="text-xl font-bold mb-4">4. PDF 版面調整</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
+                <div>
+                    <label for="padding-slider" class="block text-sm font-medium text-gray-700">基礎邊距: <span id="padding-value">10</span> mm</label>
+                    <input id="padding-slider" type="range" min="0" max="40" value="10" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div>
+                    <label for="h-gap-slider" class="block text-sm font-medium text-gray-700">水平間距: <span id="h-gap-value">10</span> mm</label>
+                    <input id="h-gap-slider" type="range" min="0" max="30" value="10" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div>
+                    <label for="v-gap-slider" class="block text-sm font-medium text-gray-700">上下間距: <span id="v-gap-value">10</span> mm</label>
+                    <input id="v-gap-slider" type="range" min="0" max="40" value="10" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div>
+                    <label for="v-offset-slider" class="block text-sm font-medium text-gray-700">垂直位移: <span id="v-offset-value">0</span> mm</label>
+                    <input id="v-offset-slider" type="range" min="-40" max="40" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div>
+                    <label for="title-size-slider" class="block text-sm font-medium text-gray-700">標題字體: <span id="title-size-value">1</span> rem</label>
+                    <input id="title-size-slider" type="range" min="0.5" max="2.5" step="0.1" value="1" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                </div>
+            </div>
+        </div>
+
+        <!-- 控制按鈕 -->
+        <div class="text-center my-8 no-print">
+            <button id="generate-btn" class="bg-green-600 text-white font-bold py-3 px-8 rounded-lg shadow-lg hover:bg-green-700 transition-transform transform hover:scale-105 disabled:bg-gray-400 disabled:cursor-not-allowed disabled:transform-none">
+                產生賓果卡
+            </button>
+            <button id="download-pdf-btn" class="bg-red-600 text-white font-bold py-3 px-8 rounded-lg shadow-lg hover:bg-red-700 transition-transform transform hover:scale-105 ml-4" style="display: none;">
+                下載 PDF
+            </button>
+        </div>
+        
+        <!-- 載入動畫 -->
+        <div id="loading-indicator" class="fixed inset-0 bg-black bg-opacity-50 flex-col items-center justify-center z-50" style="display: none;">
+            <div class="loader"></div>
+            <p id="loading-text" class="text-white mt-4 text-lg">處理中...</p>
+        </div>
+
+        <!-- 預覽區 -->
+        <div id="preview-area"></div>
+    </div>
+
+    <!-- 圖片裁切 Modal -->
+    <div id="cropper-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 z-40" style="display: none;">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-2xl max-h-full overflow-y-auto">
+            <h3 class="text-2xl font-bold mb-4">編輯與裁切圖片</h3>
+            <div class="relative w-full h-auto flex justify-center items-center bg-gray-200 rounded-lg mb-4">
+                <canvas id="image-cropper-canvas" width="500" height="500"></canvas>
+            </div>
+            <div class="flex items-center justify-center space-x-4 mb-4">
+                <label class="text-sm">縮放:</label>
+                <button id="zoom-out-btn" class="p-2 bg-gray-200 rounded-full w-10 h-10 font-bold text-lg">-</button>
+                <input type="range" id="zoom-slider" min="0.1" max="3" step="0.01" class="w-1/2">
+                <button id="zoom-in-btn" class="p-2 bg-gray-200 rounded-full w-10 h-10 font-bold text-lg">+</button>
+            </div>
+            <div class="flex justify-end space-x-4">
+                <button id="cancel-crop-btn" class="bg-gray-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-gray-600">取消</button>
+                <button id="save-crop-btn" class="bg-indigo-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-indigo-700">儲存</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM 元素 ---
+            const gridSizeSelector = document.getElementById('grid-size-selector');
+            const requiredImagesSpan = document.getElementById('required-images');
+            const imageUploadInput = document.getElementById('image-upload');
+            const imageBank = document.getElementById('image-bank');
+            const preparedImagesContainer = document.getElementById('prepared-images');
+            const generateBtn = document.getElementById('generate-btn');
+            const downloadPdfBtn = document.getElementById('download-pdf-btn');
+            const previewArea = document.getElementById('preview-area');
+            const cardCountInput = document.getElementById('card-count');
+            const cardTitleInput = document.getElementById('card-title');
+            const loadingIndicator = document.getElementById('loading-indicator');
+            const loadingText = document.getElementById('loading-text');
+            // Layout controls
+            const paddingSlider = document.getElementById('padding-slider');
+            const hGapSlider = document.getElementById('h-gap-slider');
+            const vGapSlider = document.getElementById('v-gap-slider');
+            const vOffsetSlider = document.getElementById('v-offset-slider');
+            const titleSizeSlider = document.getElementById('title-size-slider'); // New
+            const paddingValueSpan = document.getElementById('padding-value');
+            const hGapValueSpan = document.getElementById('h-gap-value');
+            const vGapValueSpan = document.getElementById('v-gap-value');
+            const vOffsetValueSpan = document.getElementById('v-offset-value');
+            const titleSizeValueSpan = document.getElementById('title-size-value'); // New
+
+            // --- 裁切器 Modal 元素 ---
+            const cropperModal = document.getElementById('cropper-modal');
+            const cropperCanvas = document.getElementById('image-cropper-canvas');
+            const ctx = cropperCanvas.getContext('2d');
+            const saveCropBtn = document.getElementById('save-crop-btn');
+            const cancelCropBtn = document.getElementById('cancel-crop-btn');
+            const zoomInBtn = document.getElementById('zoom-in-btn');
+            const zoomOutBtn = document.getElementById('zoom-out-btn');
+            const zoomSlider = document.getElementById('zoom-slider');
+
+            // --- 狀態變數 ---
+            let gridSize = 3;
+            let requiredImages = 9;
+            let preparedImages = [];
+            let currentCropping = { image: null, scale: 1, posX: 0, posY: 0, isDragging: false, lastX: 0, lastY: 0, originalFile: null };
+            let draggedItem = null;
+
+            // --- 初始化與事件監聽 ---
+            updateRequiredImages();
+            checkGenerateButtonState();
+
+            gridSizeSelector.addEventListener('change', (e) => {
+                gridSize = parseInt(e.target.value);
+                updateRequiredImages();
+                checkGenerateButtonState();
+            });
+
+            imageUploadInput.addEventListener('change', handleImageUpload);
+            generateBtn.addEventListener('click', generateBingoCards);
+            downloadPdfBtn.addEventListener('click', downloadAsPDF);
+
+            // Layout control listeners
+            [paddingSlider, hGapSlider, vGapSlider, vOffsetSlider, titleSizeSlider].forEach(slider => {
+                slider.addEventListener('input', (e) => {
+                    const spanId = e.target.id.replace('-slider', '-value');
+                    const unit = e.target.id === 'title-size-slider' ? ' rem' : ' mm';
+                    document.getElementById(spanId).textContent = e.target.value + unit;
+                    updateLayout();
+                });
+            });
+            
+            // 裁切器事件
+            saveCropBtn.addEventListener('click', saveCroppedImage);
+            cancelCropBtn.addEventListener('click', closeCropper);
+            zoomInBtn.addEventListener('click', () => applyZoom(1.1));
+            zoomOutBtn.addEventListener('click', () => applyZoom(0.9));
+            zoomSlider.addEventListener('input', (e) => {
+                const newScale = parseFloat(e.target.value);
+                const oldScale = currentCropping.scale;
+                currentCropping.scale = newScale;
+                currentCropping.posX = cropperCanvas.width / 2 - (cropperCanvas.width / 2 - currentCropping.posX) * (newScale / oldScale);
+                currentCropping.posY = cropperCanvas.height / 2 - (cropperCanvas.height / 2 - currentCropping.posY) * (newScale / oldScale);
+                drawCropper();
+            });
+            cropperCanvas.addEventListener('mousedown', startDrag);
+            cropperCanvas.addEventListener('mousemove', drag);
+            cropperCanvas.addEventListener('mouseup', endDrag);
+            cropperCanvas.addEventListener('mouseleave', endDrag);
+            cropperCanvas.addEventListener('wheel', handleWheelZoom, { passive: false });
+
+            // 拖曳排序事件
+            preparedImagesContainer.addEventListener('dragstart', (e) => {
+                draggedItem = e.target.closest('.prepared-image-item');
+                setTimeout(() => { draggedItem.style.display = 'none'; }, 0);
+            });
+            preparedImagesContainer.addEventListener('dragend', () => {
+                setTimeout(() => {
+                    if (draggedItem) {
+                       draggedItem.style.display = 'block';
+                       draggedItem = null;
+                       updatePreparedImagesArray();
+                    }
+                }, 0);
+            });
+            preparedImagesContainer.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                const afterElement = getDragAfterElement(preparedImagesContainer, e.clientY);
+                if (afterElement == null) {
+                    preparedImagesContainer.appendChild(draggedItem);
+                } else {
+                    preparedImagesContainer.insertBefore(draggedItem, afterElement);
+                }
+            });
+
+            // --- 功能函式 ---
+
+            function updateLayout() {
+                const basePadding = parseFloat(paddingSlider.value);
+                const hGap = parseFloat(hGapSlider.value);
+                const vGap = parseFloat(vGapSlider.value);
+                const vOffset = parseFloat(vOffsetSlider.value);
+                const titleSize = parseFloat(titleSizeSlider.value);
+
+                const paddingTop = Math.max(0, basePadding + vOffset);
+                const paddingBottom = Math.max(0, basePadding - vOffset);
+
+                const pages = document.querySelectorAll('.a4-page');
+                pages.forEach(page => {
+                    page.style.paddingTop = `${paddingTop}mm`;
+                    page.style.paddingBottom = `${paddingBottom}mm`;
+                    page.style.paddingLeft = `${basePadding}mm`;
+                    page.style.paddingRight = `${basePadding}mm`;
+                    page.style.rowGap = `${vGap}mm`;
+                    page.style.columnGap = `${hGap}mm`;
+
+                    const cards = page.querySelectorAll('.bingo-card-container');
+                    cards.forEach(card => {
+                        card.style.flexBasis = `calc(50% - ${hGap / 2}mm)`;
+                        const title = card.querySelector('.bingo-title');
+                        if (title) {
+                            title.style.fontSize = `${titleSize}rem`;
+                        }
+                    });
+                });
+            }
+
+            function getDragAfterElement(container, y) {
+                const draggableElements = [...container.querySelectorAll('.prepared-image-item:not([style*="display: none"])')];
+                return draggableElements.reduce((closest, child) => {
+                    const box = child.getBoundingClientRect();
+                    const offset = y - box.top - box.height / 2;
+                    if (offset < 0 && offset > closest.offset) {
+                        return { offset: offset, element: child };
+                    } else {
+                        return closest;
+                    }
+                }, { offset: Number.NEGATIVE_INFINITY }).element;
+            }
+            
+            function updatePreparedImagesArray() {
+                const newPreparedImages = [];
+                const items = preparedImagesContainer.querySelectorAll('.prepared-image-item');
+                items.forEach(item => {
+                    const foundImage = preparedImages.find(p => p.id === item.dataset.id);
+                    if (foundImage) newPreparedImages.push(foundImage);
+                });
+                preparedImages = newPreparedImages;
+            }
+
+            function updateRequiredImages() {
+                requiredImages = gridSize * gridSize;
+                requiredImagesSpan.textContent = requiredImages;
+            }
+
+            function handleImageUpload(e) {
+                const files = e.target.files;
+                if (!files.length) return;
+                showLoading('正在讀取圖片...');
+                const promises = Array.from(files).map(file => {
+                    return new Promise((resolve) => {
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                            const img = new Image();
+                            img.onload = () => resolve({ file, dataURL: event.target.result, element: img });
+                            img.src = event.target.result;
+                        };
+                        reader.readAsDataURL(file);
+                    });
+                });
+                Promise.all(promises).then(images => {
+                    images.forEach(imgData => {
+                        const div = document.createElement('div');
+                        div.className = 'relative group';
+                        
+                        const imgElement = document.createElement('img');
+                        imgElement.src = imgData.dataURL;
+                        imgElement.className = 'w-full h-24 object-cover rounded-md border-2 border-transparent group-hover:border-indigo-500 transition-all cursor-pointer';
+                        imgElement.addEventListener('click', () => openCropper(imgData.element, imgData.file));
+                        
+                        div.appendChild(imgElement);
+                        
+                        const overlay = document.createElement('div');
+                        overlay.className = 'absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none';
+                        overlay.innerHTML = `<span class="text-white text-sm font-bold">編輯</span>`;
+                        
+                        const removeBtn = document.createElement('button');
+                        removeBtn.className = 'remove-btn';
+                        removeBtn.innerHTML = '&times;';
+                        removeBtn.title = '移除此圖片';
+                        removeBtn.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            div.remove();
+                        });
+
+                        div.appendChild(overlay);
+                        div.appendChild(removeBtn);
+
+                        imageBank.appendChild(div);
+                    });
+                    hideLoading();
+                });
+            }
+
+            function openCropper(image, file) {
+                currentCropping.image = image;
+                currentCropping.originalFile = file;
+                const canvasSize = 500;
+                cropperCanvas.width = canvasSize;
+                cropperCanvas.height = canvasSize;
+                const hRatio = canvasSize / image.width;
+                const vRatio = canvasSize / image.height;
+                currentCropping.scale = Math.min(hRatio, vRatio);
+                zoomSlider.min = currentCropping.scale * 0.5;
+                zoomSlider.max = currentCropping.scale * 4;
+                zoomSlider.value = currentCropping.scale;
+                currentCropping.posX = (canvasSize - image.width * currentCropping.scale) / 2;
+                currentCropping.posY = (canvasSize - image.height * currentCropping.scale) / 2;
+                drawCropper();
+                cropperModal.style.display = 'flex';
+            }
+
+            function drawCropper() {
+                ctx.fillStyle = '#f0f0f0';
+                ctx.fillRect(0, 0, cropperCanvas.width, cropperCanvas.height);
+                ctx.save();
+                ctx.translate(currentCropping.posX, currentCropping.posY);
+                ctx.scale(currentCropping.scale, currentCropping.scale);
+                ctx.drawImage(currentCropping.image, 0, 0);
+                ctx.restore();
+                ctx.strokeStyle = 'rgba(79, 70, 229, 0.8)';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(2, 2, cropperCanvas.width - 4, cropperCanvas.height - 4);
+            }
+
+            function closeCropper() {
+                cropperModal.style.display = 'none';
+            }
+
+            function saveCroppedImage() {
+                const dataUrl = cropperCanvas.toDataURL('image/jpeg', 0.9);
+                const imageId = Date.now() + '-' + Math.random();
+                preparedImages.push({ id: imageId, data: dataUrl });
+                renderPreparedImages();
+                checkGenerateButtonState();
+                closeCropper();
+            }
+
+            function renderPreparedImages() {
+                preparedImagesContainer.innerHTML = '';
+                preparedImages.forEach((imgData, index) => {
+                    const div = document.createElement('div');
+                    div.className = 'prepared-image-item relative group';
+                    div.draggable = true;
+                    div.dataset.id = imgData.id;
+
+                    const imgElement = document.createElement('img');
+                    imgElement.src = imgData.data;
+                    imgElement.className = 'w-full h-24 object-cover rounded-md border-2 border-green-500';
+
+                    const removeBtn = document.createElement('button');
+                    removeBtn.className = 'remove-btn';
+                    removeBtn.innerHTML = '&times;';
+                    removeBtn.title = '移除此圖片';
+                    removeBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        preparedImages.splice(index, 1);
+                        renderPreparedImages();
+                        checkGenerateButtonState();
+                    });
+                    
+                    div.appendChild(imgElement);
+                    div.appendChild(removeBtn);
+                    preparedImagesContainer.appendChild(div);
+                });
+            }
+
+            function checkGenerateButtonState() {
+                generateBtn.disabled = preparedImages.length < requiredImages;
+                generateBtn.title = generateBtn.disabled ? `還需要 ${requiredImages - preparedImages.length} 張圖片` : '';
+            }
+
+            function generateBingoCards() {
+                showLoading('正在產生賓果卡...');
+                previewArea.innerHTML = '';
+                downloadPdfBtn.style.display = 'none';
+                
+                const cardTitle = cardTitleInput.value.trim();
+
+                setTimeout(() => {
+                    const cardCount = parseInt(cardCountInput.value);
+                    const pagesNeeded = Math.ceil(cardCount / 4);
+                    let cardsGenerated = 0;
+                    for (let i = 0; i < pagesNeeded; i++) {
+                        const page = document.createElement('div');
+                        page.className = 'a4-page';
+                        page.id = `page-${i}`;
+                        let cardsOnThisPage = 0;
+                        while(cardsGenerated < cardCount && cardsOnThisPage < 4) {
+                            const cardData = shuffleArray([...preparedImages.slice(0, requiredImages)]);
+                            const cardElement = createBingoCardElement(cardData, cardTitle);
+                            page.appendChild(cardElement);
+                            cardsGenerated++;
+                            cardsOnThisPage++;
+                        }
+                        previewArea.appendChild(page);
+                    }
+                    updateLayout(); // Apply current layout settings to new cards
+                    downloadPdfBtn.style.display = 'inline-block';
+                    hideLoading();
+                    window.scrollTo({ top: previewArea.offsetTop, behavior: 'smooth' });
+                }, 100);
+            }
+
+            function createBingoCardElement(cardData, title) {
+                const container = document.createElement('div');
+                container.className = 'bingo-card-container';
+
+                if (title) {
+                    const titleEl = document.createElement('h3');
+                    titleEl.className = 'bingo-title';
+                    titleEl.textContent = title;
+                    container.appendChild(titleEl);
+                }
+
+                const gridDiv = document.createElement('div');
+                gridDiv.className = 'bingo-grid';
+                gridDiv.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+                gridDiv.style.gridTemplateRows = `repeat(${gridSize}, 1fr)`;
+                
+                cardData.forEach(img => {
+                    const cell = document.createElement('div');
+                    cell.className = 'bingo-cell';
+                    cell.style.backgroundImage = `url(${img.data})`;
+                    gridDiv.appendChild(cell);
+                });
+                
+                container.appendChild(gridDiv);
+                return container;
+            }
+
+            async function downloadAsPDF() {
+                showLoading('正在轉換為 PDF...');
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const pages = document.querySelectorAll('.a4-page');
+                for (let i = 0; i < pages.length; i++) {
+                    loadingText.textContent = `正在處理第 ${i + 1} / ${pages.length} 頁...`;
+                    const canvas = await html2canvas(pages[i], { scale: 3, useCORS: true, logging: false });
+                    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                    const pdfWidth = pdf.internal.pageSize.getWidth();
+                    const pdfHeight = pdf.internal.pageSize.getHeight();
+                    if (i > 0) pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                }
+                pdf.save(`bingo-cards-${new Date().toISOString().slice(0,10)}.pdf`);
+                hideLoading();
+            }
+
+            function shuffleArray(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+                return array;
+            }
+
+            function showLoading(text = '處理中...') {
+                loadingText.textContent = text;
+                loadingIndicator.style.display = 'flex';
+            }
+
+            function hideLoading() {
+                loadingIndicator.style.display = 'none';
+            }
+
+            function startDrag(e) {
+                currentCropping.isDragging = true;
+                currentCropping.lastX = e.clientX;
+                currentCropping.lastY = e.clientY;
+            }
+            function drag(e) {
+                if (!currentCropping.isDragging) return;
+                const dx = e.clientX - currentCropping.lastX;
+                const dy = e.clientY - currentCropping.lastY;
+                currentCropping.posX += dx;
+                currentCropping.posY += dy;
+                currentCropping.lastX = e.clientX;
+                currentCropping.lastY = e.clientY;
+                drawCropper();
+            }
+            function endDrag() {
+                currentCropping.isDragging = false;
+            }
+            function applyZoom(factor) {
+                const newScale = currentCropping.scale * factor;
+                const oldScale = currentCropping.scale;
+                currentCropping.scale = Math.max(parseFloat(zoomSlider.min), Math.min(parseFloat(zoomSlider.max), newScale));
+                zoomSlider.value = currentCropping.scale;
+                currentCropping.posX = cropperCanvas.width / 2 - (cropperCanvas.width / 2 - currentCropping.posX) * (currentCropping.scale / oldScale);
+                currentCropping.posY = cropperCanvas.height / 2 - (cropperCanvas.height / 2 - currentCropping.posY) * (currentCropping.scale / oldScale);
+                drawCropper();
+            }
+             function handleWheelZoom(e) {
+                e.preventDefault();
+                const zoomIntensity = 0.1;
+                const direction = e.deltaY < 0 ? 1 : -1;
+                const factor = 1 + direction * zoomIntensity;
+                applyZoom(factor);
+            }
+        });
+    </script>
+</body>
+</html>
